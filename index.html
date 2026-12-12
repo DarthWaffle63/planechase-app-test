@@ -9,28 +9,24 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="top-bar">
-    <span id="deck-counter">Deck: 40 / 40</span>
-    <span id="card-status">Tap card to reveal</span>
-    <button id="new-deck-btn" class="btn-secondary" type="button">New Deck</button>
+  <!-- Subtle floating HUD overlay (fades or sits unobtrusively at top corners) -->
+  <header class="top-hud">
+    <span id="deck-counter" class="hud-pill">40 / 40</span>
+    <span id="card-status" class="hud-pill">Tap to reveal • Hold 3s for Discard</span>
+    <button id="new-deck-btn" class="hud-btn" type="button">New Deck</button>
   </header>
 
-  <main class="play-area">
-    <div id="card-container" class="card-wrapper">
-      <img id="active-card" src="OPCA_Cards/card_back.png" alt="Planechase Card" />
-    </div>
+  <!-- Full-screen card display -->
+  <main id="card-container" class="play-area">
+    <img id="active-card" src="OPCA_Cards/card_back.png" alt="Planechase Card" />
+    <div id="hold-indicator" class="hold-indicator hidden">Opening Discard...</div>
   </main>
-
-  <footer class="controls">
-    <button id="discard-btn" class="btn-secondary" type="button">Discard (0)</button>
-    <button id="next-btn" class="btn-primary" type="button">Next Card</button>
-  </footer>
 
   <!-- Discard Pile Modal -->
   <div id="discard-modal" class="modal hidden">
     <div class="modal-header">
-      <h2>Discard Pile</h2>
-      <button id="close-modal-btn" class="btn-secondary" type="button">Close</button>
+      <h2 id="discard-title">Discard Pile (0)</h2>
+      <button id="close-modal-btn" class="btn-close" type="button">Close</button>
     </div>
     <div id="discard-grid" class="discard-grid"></div>
   </div>
