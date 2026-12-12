@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#121212" />
+  <title>Planechase Deck</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="top-bar">
+    <span id="deck-counter">Deck: 40 / 40</span>
+    <span id="card-status">Tap card to reveal</span>
+    <button id="new-deck-btn" class="btn-secondary" type="button">New Deck</button>
+  </header>
+
+  <main class="play-area">
+    <div id="card-container" class="card-wrapper">
+      <img id="active-card" src="OPCA_Cards/card_back.png" alt="Planechase Card" />
+    </div>
+  </main>
+
+  <footer class="controls">
+    <button id="discard-btn" class="btn-secondary" type="button">Discard (0)</button>
+    <button id="next-btn" class="btn-primary" type="button">Next Card</button>
+  </footer>
+
+  <!-- Discard Pile Modal -->
+  <div id="discard-modal" class="modal hidden">
+    <div class="modal-header">
+      <h2>Discard Pile</h2>
+      <button id="close-modal-btn" class="btn-secondary" type="button">Close</button>
+    </div>
+    <div id="discard-grid" class="discard-grid"></div>
+  </div>
+
+  <!-- Load card manifest first, then app logic -->
+  <script src="cards.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
