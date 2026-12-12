@@ -3,7 +3,7 @@
   margin: 0;
   padding: 0;
   -webkit-tap-highlight-color: transparent;
-  -webkit-touch-callout: none; /* Prevents Android image context menu on 3s hold */
+  -webkit-touch-callout: none;
   user-select: none;
 }
 
@@ -18,7 +18,6 @@ html, body {
   overflow: hidden;
 }
 
-/* Floating translucent top bar so card gets 100% of screen height */
 .top-hud {
   position: fixed;
   top: 0;
@@ -29,7 +28,7 @@ html, body {
   justify-content: space-between;
   align-items: center;
   padding: 8px 12px;
-  pointer-events: none; /* Lets taps pass through empty space to the card */
+  pointer-events: none;
 }
 
 .hud-pill, .hud-btn {
@@ -52,7 +51,6 @@ html, body {
   background-color: rgba(60, 60, 60, 0.9);
 }
 
-/* Full-screen Card Area */
 .play-area {
   position: relative;
   width: 100vw;
@@ -61,31 +59,22 @@ html, body {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 4px;
+  overflow: hidden;
   cursor: pointer;
 }
 
+/* Rotates vertical card scans 90 degrees to fill landscape screen */
 #active-card {
-  width: 100%;
-  height: 100%;
+  width: 100dvh;
+  height: 100vw;
+  max-width: none;
+  max-height: none;
   object-fit: contain;
   border-radius: 12px;
-  transition: transform 0.12s ease;
-  pointer-events: none; /* Prevents native image drag/long-press menu */
+  transform: rotate(90deg); /* Change to -90deg if top of card points right instead of left */
+  pointer-events: none;
 }
 
-/* Auto-rotate card 90deg if device is held in portrait so it still fills screen in landscape */
-@media (orientation: portrait) {
-  #active-card {
-    width: 100dvh;
-    height: 100vw;
-    max-width: none;
-    max-height: none;
-    transform: rotate(90deg);
-  }
-}
-
-/* Visual feedback during 3-second long press */
 .hold-indicator {
   position: fixed;
   bottom: 24px;
