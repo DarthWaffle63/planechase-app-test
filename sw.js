@@ -1,6 +1,6 @@
 importScripts("./cards.js?v=8");
 
-const CORE_CACHE = "planechase-core-v8";
+const CORE_CACHE = "planechase-core-v9";
 const CARDS_CACHE = "planechase-cards-v2";
 const PRECACHE_CONCURRENCY = 4;
 
@@ -42,13 +42,25 @@ async function reportCacheStatus() {
   await broadcastProgress(cachedCount, urls.length, false);
 }
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CORE_CACHE)
-      .then((cache) => cache.addAll(CORE_ASSETS))
-      .then(() => self.skipWaiting())
+async function cacheCoreAssets() {
+  const cache = await caches.open(CORE_CACHE);
+  await Promise.all(
+    CORE_ASSETS.map(async (assetUrl) => {
+      const response = await fetch(assetUrl, { cache: "reload" });
+      if (!response.ok) {
+        throw new Error(`Failed to cache core asset: ${assetUrl} (${response.status})`);
+      }
+      const blob = await response.clone().blob();
+      if (blob.size === 0) {
+        throw new Error(`Refusing to cache empty core asset: ${assetUrl}`);
+      }
+      await cache.put(assetUrl, response);
+    })
   );
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(cacheCoreAssets().then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
