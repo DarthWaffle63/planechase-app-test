@@ -6,6 +6,9 @@ let discardPile = [];
 let currentIndex = 0;
 let isFaceUp = false;
 
+// Cache of preloaded Image objects so mobile browser keeps them decoded in RAM
+const imageCache = new Map();
+
 // Long-press state tracking
 let pressTimer = null;
 let indicatorTimer = null;
@@ -33,6 +36,38 @@ function shuffle(array) {
   return copy;
 }
 
+// Preload and decode a single image into memory
+function preloadImage(src) {
+  if (imageCache.has(src)) return;
+
+  const img = new Image();
+  img.src = src;
+  imageCache.set(src, img);
+
+  // Force browser to decode PNG off the main thread so swapping is instantaneous
+  if (img.decode) {
+    img.decode().catch(() => {});
+  }
+}
+
+// Prioritize upcoming cards first, then steadily cache the rest of the deck
+function preloadDeckAhead() {
+  // Immediately preload the current card and the next 4 cards
+  for (let i = 0; i < 5; i++) {
+    const idx = (currentIndex + i) % deck.length;
+    if (deck[idx]) {
+      preloadImage(deck[idx].img);
+    }
+  }
+
+  // Gradually preload the remaining cards in the background
+  deck.forEach((card, i) => {
+    setTimeout(() => {
+      preloadImage(card.img);
+    }, i * 150);
+  });
+}
+
 // Build a 40-card deck: 36 Planes + 4 Phenomena
 function buildNewDeck() {
   const planes = ALL_CARDS.filter(card => card.type === "Plane");
@@ -46,6 +81,7 @@ function buildNewDeck() {
   currentIndex = 0;
   isFaceUp = false;
 
+  preloadDeckAhead();
   updateUI();
 }
 
@@ -63,6 +99,14 @@ function updateUI() {
     activeCardImg.src = CARD_BACK_SRC;
     activeCardImg.alt = "Face-down Planechase Card";
     cardStatus.textContent = "Tap to reveal • Hold 3s for Discard";
+  }
+
+  // Keep the next few cards preloaded as we move through the deck
+  for (let i = 1; i <= 3; i++) {
+    const nextIdx = (currentIndex + i) % deck.length;
+    if (deck[nextIdx]) {
+      preloadImage(deck[nextIdx].img);
+    }
   }
 }
 
@@ -123,19 +167,16 @@ function clearPressTimers() {
 
 // Pointer events handle both touch (Android) and mouse clicks cleanly
 cardContainer.addEventListener("pointerdown", (e) => {
-  // Ignore if clicking the New Deck button or if modal is open
   if (e.target.closest("button") || !discardModal.classList.contains("hidden")) {
     return;
   }
 
   longPressTriggered = false;
 
-  // Show visual hint after 400ms so quick taps don't flash the badge
   indicatorTimer = setTimeout(() => {
     holdIndicator.classList.remove("hidden");
   }, 400);
 
-  // Trigger Discard modal after 3 seconds
   pressTimer = setTimeout(() => {
     longPressTriggered = true;
     holdIndicator.classList.add("hidden");
@@ -150,7 +191,6 @@ cardContainer.addEventListener("pointerup", (e) => {
 
   clearPressTimers();
 
-  // Only advance to the next card if this was a normal tap (not a 3s hold)
   if (!longPressTriggered) {
     advanceCard();
   }
@@ -173,4 +213,5 @@ closeModalBtn.addEventListener("click", () => {
 });
 
 // Initialize on page load
+preloadImage(CARD_BACK_SRC);
 buildNewDeck();
