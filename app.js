@@ -272,6 +272,28 @@ closeModalBtn.addEventListener("click", () => {
   discardModal.classList.add("hidden");
 });
 
+function registerOfflineSupport() {
+  if (!("serviceWorker" in navigator) || !window.isSecureContext || location.protocol === "file:") {
+    return;
+  }
+
+  const triggerCardPrecache = () => {
+    navigator.serviceWorker.ready
+      .then((registration) => {
+        registration.active?.postMessage({ type: "PRECACHE_CARDS" });
+      })
+      .catch(() => {});
+  };
+
+  navigator.serviceWorker
+    .register("./sw.js")
+    .then(triggerCardPrecache)
+    .catch(() => {});
+
+  window.addEventListener("online", triggerCardPrecache);
+}
+
 // Initialize on page load
 cardBackImage.src = CARD_BACK_SRC;
 buildNewDeck();
+registerOfflineSupport();
