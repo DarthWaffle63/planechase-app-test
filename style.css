@@ -61,6 +61,7 @@ html, body {
   align-items: center;
   overflow: hidden;
   cursor: pointer;
+  touch-action: none;
 }
 
 /* Rotates vertical card scans 90 degrees to fill landscape screen */
@@ -164,4 +165,8 @@ html, body {
   font-size: 0.85rem;
   color: #cccccc;
   text-align: center;
+}
+
+.discard-empty {
+  color: #999999;
 }

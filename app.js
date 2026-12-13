@@ -1,17 +1,32 @@
 const CARD_BACK_SRC = "OPCA_Cards/card_back.png";
 const LONG_PRESS_DURATION = 3000; // 3 seconds in milliseconds
+const HOLD_INDICATOR_DELAY = 400;
+const MOVE_CANCEL_THRESHOLD = 12; // px movement allowed before canceling a tap/hold
+const PRELOAD_AHEAD = 4;
+const MAX_IMAGE_CACHE = 8;
+
+const PLANES = ALL_CARDS.filter((card) => card.type === "Plane");
+const PHENOMENA = ALL_CARDS.filter((card) => card.type === "Phenomenon");
 
 let deck = [];
 let discardPile = [];
 let currentIndex = 0;
 let isFaceUp = false;
 
-// Cache of preloaded Image objects so mobile browser keeps them decoded in RAM
-const imageCache = new Map();
+// Tracks discard pile mutations so the modal only rebuilds when needed
+let discardVersion = 0;
+let renderedDiscardVersion = -1;
 
-// Long-press state tracking
+// Bounded LRU cache of preloaded Image objects to keep upcoming cards decoded without exhausting mobile RAM
+const imageCache = new Map();
+const cardBackImage = new Image();
+
+// Pointer / long-press state tracking
 let pressTimer = null;
 let indicatorTimer = null;
+let activePointerId = null;
+let pressStartX = 0;
+let pressStartY = 0;
 let longPressTriggered = false;
 
 // DOM Elements
@@ -36,11 +51,21 @@ function shuffle(array) {
   return copy;
 }
 
-// Preload and decode a single image into memory
+// Preload and decode a single card image with bounded LRU eviction
 function preloadImage(src) {
-  if (imageCache.has(src)) return;
+  if (imageCache.has(src)) {
+    const existing = imageCache.get(src);
+    imageCache.delete(src);
+    imageCache.set(src, existing);
+    return;
+  }
 
   const img = new Image();
+  img.onerror = () => {
+    if (imageCache.get(src) === img) {
+      imageCache.delete(src);
+    }
+  };
   img.src = src;
   imageCache.set(src, img);
 
@@ -48,40 +73,33 @@ function preloadImage(src) {
   if (img.decode) {
     img.decode().catch(() => {});
   }
+
+  if (imageCache.size > MAX_IMAGE_CACHE) {
+    const oldestKey = imageCache.keys().next().value;
+    imageCache.delete(oldestKey);
+  }
 }
 
-// Prioritize upcoming cards first, then steadily cache the rest of the deck
-function preloadDeckAhead() {
-  // Immediately preload the current card and the next 4 cards
-  for (let i = 0; i < 5; i++) {
+// Preload the current card and upcoming cards in the deck
+function preloadUpcoming(count = PRELOAD_AHEAD) {
+  const limit = Math.min(count + 1, deck.length);
+  for (let i = 0; i < limit; i++) {
     const idx = (currentIndex + i) % deck.length;
-    if (deck[idx]) {
-      preloadImage(deck[idx].img);
-    }
+    preloadImage(deck[idx].img);
   }
-
-  // Gradually preload the remaining cards in the background
-  deck.forEach((card, i) => {
-    setTimeout(() => {
-      preloadImage(card.img);
-    }, i * 150);
-  });
 }
 
 // Build a 40-card deck: 36 Planes + 4 Phenomena
 function buildNewDeck() {
-  const planes = ALL_CARDS.filter(card => card.type === "Plane");
-  const phenomena = ALL_CARDS.filter(card => card.type === "Phenomenon");
-
-  const selectedPlanes = shuffle(planes).slice(0, 36);
-  const selectedPhenomena = shuffle(phenomena).slice(0, 4);
+  const selectedPlanes = shuffle(PLANES).slice(0, 36);
+  const selectedPhenomena = shuffle(PHENOMENA).slice(0, 4);
 
   deck = shuffle([...selectedPlanes, ...selectedPhenomena]);
   discardPile = [];
+  discardVersion++;
   currentIndex = 0;
   isFaceUp = false;
 
-  preloadDeckAhead();
   updateUI();
 }
 
@@ -101,13 +119,7 @@ function updateUI() {
     cardStatus.textContent = "Tap to reveal • Hold 3s for Discard";
   }
 
-  // Keep the next few cards preloaded as we move through the deck
-  for (let i = 1; i <= 3; i++) {
-    const nextIdx = (currentIndex + i) % deck.length;
-    if (deck[nextIdx]) {
-      preloadImage(deck[nextIdx].img);
-    }
-  }
+  preloadUpcoming();
 }
 
 function advanceCard() {
@@ -118,12 +130,14 @@ function advanceCard() {
   }
 
   discardPile.push(deck[currentIndex]);
+  discardVersion++;
   currentIndex++;
 
   // If all 40 cards have been used, reshuffle the discard pile into a new deck
   if (currentIndex >= deck.length) {
     deck = shuffle(discardPile);
     discardPile = [];
+    discardVersion++;
     currentIndex = 0;
   }
 
@@ -131,29 +145,41 @@ function advanceCard() {
   updateUI();
 }
 
+function isModalOpen() {
+  return !discardModal.classList.contains("hidden");
+}
+
 function openDiscardModal() {
-  discardTitle.textContent = `Discard Pile (${discardPile.length})`;
-  discardGrid.innerHTML = "";
+  if (renderedDiscardVersion !== discardVersion) {
+    discardTitle.textContent = `Discard Pile (${discardPile.length})`;
 
-  if (discardPile.length === 0) {
-    discardGrid.innerHTML = "<p style='color:#999;'>Discard pile is empty.</p>";
-  } else {
-    [...discardPile].reverse().forEach((card, index) => {
-      const item = document.createElement("div");
-      item.className = "discard-item";
+    if (discardPile.length === 0) {
+      const emptyMsg = document.createElement("p");
+      emptyMsg.className = "discard-empty";
+      emptyMsg.textContent = "Discard pile is empty.";
+      discardGrid.replaceChildren(emptyMsg);
+    } else {
+      const fragment = document.createDocumentFragment();
+      for (let i = discardPile.length - 1; i >= 0; i--) {
+        const card = discardPile[i];
+        const item = document.createElement("div");
+        item.className = "discard-item";
 
-      const img = document.createElement("img");
-      img.src = card.img;
-      img.alt = card.name;
-      img.loading = "lazy";
+        const img = document.createElement("img");
+        img.src = card.img;
+        img.alt = card.name;
+        img.loading = "lazy";
 
-      const label = document.createElement("span");
-      label.textContent = `#${discardPile.length - index}: ${card.name}`;
+        const label = document.createElement("span");
+        label.textContent = `#${i + 1}: ${card.name}`;
 
-      item.appendChild(img);
-      item.appendChild(label);
-      discardGrid.appendChild(item);
-    });
+        item.append(img, label);
+        fragment.appendChild(item);
+      }
+      discardGrid.replaceChildren(fragment);
+    }
+
+    renderedDiscardVersion = discardVersion;
   }
 
   discardModal.classList.remove("hidden");
@@ -162,46 +188,80 @@ function openDiscardModal() {
 function clearPressTimers() {
   clearTimeout(pressTimer);
   clearTimeout(indicatorTimer);
+  pressTimer = null;
+  indicatorTimer = null;
   holdIndicator.classList.add("hidden");
+}
+
+function cancelActivePress() {
+  activePointerId = null;
+  clearPressTimers();
 }
 
 // Pointer events handle both touch (Android) and mouse clicks cleanly
 cardContainer.addEventListener("pointerdown", (e) => {
-  if (e.target.closest("button") || !discardModal.classList.contains("hidden")) {
-    return;
-  }
-
-  longPressTriggered = false;
-
-  indicatorTimer = setTimeout(() => {
-    holdIndicator.classList.remove("hidden");
-  }, 400);
-
-  pressTimer = setTimeout(() => {
-    longPressTriggered = true;
-    holdIndicator.classList.add("hidden");
-    openDiscardModal();
-  }, LONG_PRESS_DURATION);
-});
-
-cardContainer.addEventListener("pointerup", (e) => {
-  if (e.target.closest("button") || !discardModal.classList.contains("hidden")) {
+  if (isModalOpen() || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) {
     return;
   }
 
   clearPressTimers();
+  activePointerId = e.pointerId;
+  pressStartX = e.clientX;
+  pressStartY = e.clientY;
+  longPressTriggered = false;
+
+  indicatorTimer = setTimeout(() => {
+    holdIndicator.classList.remove("hidden");
+  }, HOLD_INDICATOR_DELAY);
+
+  pressTimer = setTimeout(() => {
+    longPressTriggered = true;
+    cancelActivePress();
+    openDiscardModal();
+  }, LONG_PRESS_DURATION);
+});
+
+cardContainer.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== activePointerId) {
+    return;
+  }
+
+  if (Math.hypot(e.clientX - pressStartX, e.clientY - pressStartY) > MOVE_CANCEL_THRESHOLD) {
+    cancelActivePress();
+  }
+});
+
+cardContainer.addEventListener("pointerup", (e) => {
+  if (e.pointerId !== activePointerId || isModalOpen()) {
+    return;
+  }
+
+  cancelActivePress();
 
   if (!longPressTriggered) {
     advanceCard();
   }
 });
 
-cardContainer.addEventListener("pointercancel", clearPressTimers);
-cardContainer.addEventListener("pointerleave", clearPressTimers);
+cardContainer.addEventListener("pointercancel", (e) => {
+  if (e.pointerId === activePointerId) {
+    cancelActivePress();
+  }
+});
+
+cardContainer.addEventListener("pointerleave", (e) => {
+  if (e.pointerId === activePointerId) {
+    cancelActivePress();
+  }
+});
+
+// Prevent mobile browsers from opening a context menu during a 3s hold
+cardContainer.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+});
 
 // Start a brand-new 40-card selection
-newDeckBtn.addEventListener("click", (e) => {
-  e.stopPropagation();
+newDeckBtn.addEventListener("click", () => {
   if (confirm("Build a brand-new 40-card deck (36 Planes, 4 Phenomena)?")) {
     buildNewDeck();
   }
@@ -213,5 +273,5 @@ closeModalBtn.addEventListener("click", () => {
 });
 
 // Initialize on page load
-preloadImage(CARD_BACK_SRC);
+cardBackImage.src = CARD_BACK_SRC;
 buildNewDeck();
