@@ -6,16 +6,21 @@
   <meta name="theme-color" content="#121212" />
   <title>Planechase Deck</title>
   <link rel="manifest" href="manifest.json?v=4" />
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
 </head>
 <body>
   <!-- Subtle floating HUD overlay -->
   <header class="top-hud">
     <span id="deck-counter" class="hud-pill">40 / 40</span>
-    <span id="card-status" class="hud-pill">Tap to reveal • Hold 3s for Discard</span>
     <div class="hud-actions">
       <button id="offline-status" class="hud-btn hud-offline" type="button" hidden>Caching…</button>
-      <button id="new-deck-btn" class="hud-btn" type="button">New Deck</button>
+      <button id="menu-btn" class="hud-btn hud-icon-btn" type="button" aria-label="Menu">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <circle cx="12" cy="5" r="2" />
+          <circle cx="12" cy="12" r="2" />
+          <circle cx="12" cy="19" r="2" />
+        </svg>
+      </button>
     </div>
   </header>
 
@@ -24,6 +29,20 @@
     <img id="active-card" src="OPCA_Cards/card_back.png" alt="Planechase Card" />
     <div id="hold-indicator" class="hold-indicator hidden">Opening Discard...</div>
   </main>
+
+  <!-- Main Menu Screen -->
+  <section id="main-menu" class="main-menu" aria-label="Main Menu">
+    <div class="menu-panel">
+      <h1 class="menu-title">Planechase</h1>
+      <div class="menu-buttons">
+        <button id="continue-btn" class="menu-btn menu-btn-primary" type="button" hidden>Continue Game</button>
+        <button id="menu-new-deck-btn" class="menu-btn" type="button">New Deck</button>
+        <button id="menu-discard-btn" class="menu-btn" type="button">Discard Pile (0)</button>
+        <button id="menu-offline-status" class="menu-btn hud-offline" type="button" hidden>Caching…</button>
+      </div>
+    </div>
+    <span id="menu-version" class="menu-version">v1.0.0</span>
+  </section>
 
   <!-- Discard Pile Modal -->
   <div id="discard-modal" class="modal hidden">
@@ -35,7 +54,7 @@
   </div>
 
   <!-- Load card manifest first, then app logic -->
-  <script src="cards.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="cards.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

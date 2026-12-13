@@ -14,6 +14,7 @@ let deck = [];
 let discardPile = [];
 let currentIndex = 0;
 let isFaceUp = false;
+let hasActiveGame = false;
 
 // Tracks discard pile mutations so the modal only rebuilds when needed
 let discardVersion = 0;
@@ -41,10 +42,14 @@ let offlineCacheDone = false;
 const activeCardImg = document.getElementById("active-card");
 const cardContainer = document.getElementById("card-container");
 const deckCounter = document.getElementById("deck-counter");
-const cardStatus = document.getElementById("card-status");
 const offlineStatusBtn = document.getElementById("offline-status");
-const newDeckBtn = document.getElementById("new-deck-btn");
+const menuBtn = document.getElementById("menu-btn");
 const holdIndicator = document.getElementById("hold-indicator");
+const mainMenu = document.getElementById("main-menu");
+const continueBtn = document.getElementById("continue-btn");
+const menuNewDeckBtn = document.getElementById("menu-new-deck-btn");
+const menuDiscardBtn = document.getElementById("menu-discard-btn");
+const menuOfflineStatusBtn = document.getElementById("menu-offline-status");
 const discardModal = document.getElementById("discard-modal");
 const discardTitle = document.getElementById("discard-title");
 const closeModalBtn = document.getElementById("close-modal-btn");
@@ -150,7 +155,7 @@ function preloadUpcoming(count = PRELOAD_AHEAD) {
 }
 
 // Build a 40-card deck: 36 Planes + 4 Phenomena
-function buildNewDeck() {
+function buildNewDeck({ persist = true } = {}) {
   const selectedPlanes = shuffle(PLANES).slice(0, 36);
   const selectedPhenomena = shuffle(PHENOMENA).slice(0, 4);
 
@@ -160,8 +165,33 @@ function buildNewDeck() {
   currentIndex = 0;
   isFaceUp = false;
 
-  saveState();
+  if (persist) {
+    hasActiveGame = true;
+    saveState();
+  }
   updateUI();
+}
+
+function updateMenuUI() {
+  menuDiscardBtn.textContent = `Discard Pile (${discardPile.length})`;
+
+  if (hasActiveGame && deck.length > 0) {
+    const remaining = deck.length - currentIndex;
+    continueBtn.hidden = false;
+    continueBtn.textContent = `Continue Game (${remaining} / ${deck.length})`;
+  } else {
+    continueBtn.hidden = true;
+  }
+}
+
+function openMainMenu() {
+  cancelActivePress();
+  updateMenuUI();
+  mainMenu.classList.remove("hidden");
+}
+
+function closeMainMenu() {
+  mainMenu.classList.add("hidden");
 }
 
 function updateUI() {
@@ -173,13 +203,12 @@ function updateUI() {
   if (isFaceUp) {
     activeCardImg.src = currentCard.img;
     activeCardImg.alt = currentCard.name;
-    cardStatus.textContent = `${currentCard.name} (${currentCard.type})`;
   } else {
     activeCardImg.src = CARD_BACK_SRC;
     activeCardImg.alt = "Face-down Planechase Card";
-    cardStatus.textContent = "Tap to reveal • Hold 3s for Discard";
   }
 
+  updateMenuUI();
   preloadUpcoming();
 }
 
@@ -208,8 +237,8 @@ function advanceCard() {
   updateUI();
 }
 
-function isModalOpen() {
-  return !discardModal.classList.contains("hidden");
+function isOverlayOpen() {
+  return !discardModal.classList.contains("hidden") || !mainMenu.classList.contains("hidden");
 }
 
 function openDiscardModal() {
@@ -284,7 +313,7 @@ document.addEventListener("visibilitychange", () => {
 
 // Pointer events handle both touch (Android) and mouse clicks cleanly
 cardContainer.addEventListener("pointerdown", (e) => {
-  if (isModalOpen() || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) {
+  if (isOverlayOpen() || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) {
     return;
   }
 
@@ -317,7 +346,7 @@ cardContainer.addEventListener("pointermove", (e) => {
 });
 
 cardContainer.addEventListener("pointerup", (e) => {
-  if (e.pointerId !== activePointerId || isModalOpen()) {
+  if (e.pointerId !== activePointerId || isOverlayOpen()) {
     return;
   }
 
@@ -345,31 +374,55 @@ cardContainer.addEventListener("contextmenu", (e) => {
   e.preventDefault();
 });
 
-// Start a brand-new 40-card selection
-newDeckBtn.addEventListener("click", () => {
-  if (confirm("Build a brand-new 40-card deck (36 Planes, 4 Phenomena)?")) {
-    buildNewDeck();
-  }
+// Open Main Menu from HUD
+menuBtn.addEventListener("click", openMainMenu);
+
+// Resume current game from Main Menu
+continueBtn.addEventListener("click", () => {
+  void requestWakeLock();
+  closeMainMenu();
 });
 
-// Close Discard Pile Modal and return to deck
+// Start a brand-new 40-card selection from Main Menu
+menuNewDeckBtn.addEventListener("click", () => {
+  if (
+    hasActiveGame &&
+    (isFaceUp || discardPile.length > 0) &&
+    !confirm("Build a brand-new 40-card deck (36 Planes, 4 Phenomena)? Current progress will be replaced.")
+  ) {
+    return;
+  }
+
+  void requestWakeLock();
+  buildNewDeck();
+  closeMainMenu();
+});
+
+// Open Discard Pile Modal from Main Menu
+menuDiscardBtn.addEventListener("click", openDiscardModal);
+
+// Close Discard Pile Modal and return to previous view (Menu or Play Area)
 closeModalBtn.addEventListener("click", () => {
   discardModal.classList.add("hidden");
 });
 
 function updateOfflineStatus({ cached, total, done, stopped }) {
   offlineCacheDone = Boolean(done);
-  offlineStatusBtn.hidden = false;
-  offlineStatusBtn.classList.remove("is-ready", "is-warning");
+  const label = offlineCacheDone
+    ? "Offline Ready"
+    : stopped
+      ? `Offline ${cached}/${total}`
+      : `Caching ${cached}/${total}`;
 
-  if (offlineCacheDone) {
-    offlineStatusBtn.textContent = "Offline Ready";
-    offlineStatusBtn.classList.add("is-ready");
-  } else if (stopped) {
-    offlineStatusBtn.textContent = `Offline ${cached}/${total}`;
-    offlineStatusBtn.classList.add("is-warning");
-  } else {
-    offlineStatusBtn.textContent = `Caching ${cached}/${total}`;
+  for (const btn of [offlineStatusBtn, menuOfflineStatusBtn]) {
+    btn.hidden = false;
+    btn.textContent = label;
+    btn.classList.remove("is-ready", "is-warning");
+    if (offlineCacheDone) {
+      btn.classList.add("is-ready");
+    } else if (stopped) {
+      btn.classList.add("is-warning");
+    }
   }
 }
 
@@ -392,11 +445,13 @@ function registerOfflineSupport() {
     }
   });
 
-  offlineStatusBtn.addEventListener("click", () => {
-    if (!offlineCacheDone) {
-      postToWorker("PRECACHE_CARDS");
-    }
-  });
+  for (const btn of [offlineStatusBtn, menuOfflineStatusBtn]) {
+    btn.addEventListener("click", () => {
+      if (!offlineCacheDone) {
+        postToWorker("PRECACHE_CARDS");
+      }
+    });
+  }
 
   navigator.serviceWorker
     .register("./sw.js")
@@ -415,10 +470,13 @@ function registerOfflineSupport() {
 
 // Initialize on page load
 cardBackImage.src = CARD_BACK_SRC;
-if (!loadState()) {
-  buildNewDeck();
-} else {
+if (loadState()) {
+  hasActiveGame = true;
   updateUI();
+} else {
+  hasActiveGame = false;
+  buildNewDeck({ persist: false });
 }
+openMainMenu();
 registerOfflineSupport();
 void requestWakeLock();
