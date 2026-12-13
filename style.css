@@ -27,8 +27,27 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   padding: 8px 12px;
   pointer-events: none;
+}
+
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+#card-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#deck-counter {
+  flex-shrink: 0;
 }
 
 .hud-pill, .hud-btn {
@@ -49,6 +68,20 @@ html, body {
 
 .hud-btn:active {
   background-color: rgba(60, 60, 60, 0.9);
+}
+
+.hud-offline.is-ready {
+  border-color: rgba(76, 175, 80, 0.65);
+  color: #a5d6a7;
+}
+
+.hud-offline.is-warning {
+  border-color: rgba(255, 183, 77, 0.65);
+  color: #ffe082;
+}
+
+.hud-offline[hidden] {
+  display: none;
 }
 
 .play-area {

@@ -1,20 +1,46 @@
-importScripts("./cards.js?v=4");
+importScripts("./cards.js?v=6");
 
-const CORE_CACHE = "planechase-core-v5";
-const CARDS_CACHE = "planechase-cards-v1";
-const PRECACHE_CONCURRENCY = 2;
+const CORE_CACHE = "planechase-core-v6";
+const CARDS_CACHE = "planechase-cards-v2";
+const PRECACHE_CONCURRENCY = 4;
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=5",
-  "./app.js?v=5",
-  "./cards.js?v=4",
+  "./style.css?v=6",
+  "./app.js?v=6",
+  "./cards.js?v=6",
   "./manifest.json?v=4",
   "./OPCA_Cards/card_back.png",
 ];
 
 let precachePromise = null;
+
+function getCardUrls() {
+  return ALL_CARDS.map((card) => new URL(card.img, self.location.href).href);
+}
+
+async function broadcastProgress(cached, total, stopped = false) {
+  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const message = {
+    type: "CACHE_PROGRESS",
+    cached,
+    total,
+    done: cached >= total,
+    stopped,
+  };
+  for (const client of clients) {
+    client.postMessage(message);
+  }
+}
+
+async function reportCacheStatus() {
+  const cache = await caches.open(CARDS_CACHE);
+  const urls = getCardUrls();
+  const matches = await Promise.all(urls.map((url) => cache.match(url)));
+  const cachedCount = matches.filter(Boolean).length;
+  await broadcastProgress(cachedCount, urls.length, false);
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -43,6 +69,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   if (event.data?.type === "PRECACHE_CARDS") {
     event.waitUntil(precacheAllCards());
+  } else if (event.data?.type === "CHECK_CACHE_STATUS") {
+    event.waitUntil(reportCacheStatus());
   }
 });
 
@@ -53,25 +81,38 @@ async function precacheAllCards() {
 
   precachePromise = (async () => {
     const cache = await caches.open(CARDS_CACHE);
-    const urls = ALL_CARDS.map((card) => new URL(card.img, self.location.href).href);
+    const urls = getCardUrls();
+    const matches = await Promise.all(urls.map((url) => cache.match(url)));
+
+    const missing = [];
+    let cachedCount = 0;
+    urls.forEach((url, index) => {
+      if (matches[index]) {
+        cachedCount++;
+      } else {
+        missing.push(url);
+      }
+    });
+
+    await broadcastProgress(cachedCount, urls.length, false);
+    if (missing.length === 0) {
+      return;
+    }
+
     let nextIndex = 0;
     let stopEarly = false;
 
     async function worker() {
-      while (!stopEarly && nextIndex < urls.length) {
-        const url = urls[nextIndex++];
+      while (!stopEarly && nextIndex < missing.length) {
+        const url = missing[nextIndex++];
         try {
-          const cached = await cache.match(url);
-          if (cached) {
-            continue;
-          }
-
           const response = await fetch(url);
           if (response.ok) {
             await cache.put(url, response);
+            cachedCount++;
+            await broadcastProgress(cachedCount, urls.length, false);
           }
         } catch (err) {
-          // Stop gracefully if offline or storage quota is exceeded
           if (err?.name === "QuotaExceededError" || !self.navigator.onLine) {
             stopEarly = true;
           }
@@ -81,6 +122,10 @@ async function precacheAllCards() {
 
     const workers = Array.from({ length: PRECACHE_CONCURRENCY }, worker);
     await Promise.all(workers);
+
+    if (stopEarly || cachedCount < urls.length) {
+      await broadcastProgress(cachedCount, urls.length, true);
+    }
   })().finally(() => {
     precachePromise = null;
   });

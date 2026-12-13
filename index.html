@@ -6,14 +6,17 @@
   <meta name="theme-color" content="#121212" />
   <title>Planechase Deck</title>
   <link rel="manifest" href="manifest.json?v=4" />
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <!-- Subtle floating HUD overlay -->
   <header class="top-hud">
     <span id="deck-counter" class="hud-pill">40 / 40</span>
     <span id="card-status" class="hud-pill">Tap to reveal • Hold 3s for Discard</span>
-    <button id="new-deck-btn" class="hud-btn" type="button">New Deck</button>
+    <div class="hud-actions">
+      <button id="offline-status" class="hud-btn hud-offline" type="button" hidden>Caching…</button>
+      <button id="new-deck-btn" class="hud-btn" type="button">New Deck</button>
+    </div>
   </header>
 
   <!-- Full-screen card display -->
@@ -32,7 +35,7 @@
   </div>
 
   <!-- Load card manifest first, then app logic -->
-  <script src="cards.js?v=4"></script>
-  <script src="app.js?v=5"></script>
+  <script src="cards.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

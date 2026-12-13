@@ -1,4 +1,5 @@
 const CARD_BACK_SRC = "OPCA_Cards/card_back.png";
+const STORAGE_KEY = "planechase-deck-state-v1";
 const LONG_PRESS_DURATION = 3000; // 3 seconds in milliseconds
 const HOLD_INDICATOR_DELAY = 400;
 const MOVE_CANCEL_THRESHOLD = 12; // px movement allowed before canceling a tap/hold
@@ -7,6 +8,7 @@ const MAX_IMAGE_CACHE = 8;
 
 const PLANES = ALL_CARDS.filter((card) => card.type === "Plane");
 const PHENOMENA = ALL_CARDS.filter((card) => card.type === "Phenomenon");
+const CARD_BY_ID = new Map(ALL_CARDS.map((card) => [card.id, card]));
 
 let deck = [];
 let discardPile = [];
@@ -29,11 +31,18 @@ let pressStartX = 0;
 let pressStartY = 0;
 let longPressTriggered = false;
 
+// Screen Wake Lock handle
+let wakeLock = null;
+
+// Track whether offline precaching is complete
+let offlineCacheDone = false;
+
 // DOM Elements
 const activeCardImg = document.getElementById("active-card");
 const cardContainer = document.getElementById("card-container");
 const deckCounter = document.getElementById("deck-counter");
 const cardStatus = document.getElementById("card-status");
+const offlineStatusBtn = document.getElementById("offline-status");
 const newDeckBtn = document.getElementById("new-deck-btn");
 const holdIndicator = document.getElementById("hold-indicator");
 const discardModal = document.getElementById("discard-modal");
@@ -49,6 +58,57 @@ function shuffle(array) {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+function saveState() {
+  try {
+    const payload = {
+      deckIds: deck.map((card) => card.id),
+      discardIds: discardPile.map((card) => card.id),
+      currentIndex,
+      isFaceUp,
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage errors (private mode or quota)
+  }
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      return false;
+    }
+
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed ||
+      !Array.isArray(parsed.deckIds) ||
+      !Array.isArray(parsed.discardIds) ||
+      parsed.deckIds.length === 0 ||
+      typeof parsed.currentIndex !== "number" ||
+      parsed.currentIndex < 0 ||
+      parsed.currentIndex >= parsed.deckIds.length
+    ) {
+      return false;
+    }
+
+    const restoredDeck = parsed.deckIds.map((id) => CARD_BY_ID.get(id));
+    const restoredDiscard = parsed.discardIds.map((id) => CARD_BY_ID.get(id));
+    if (restoredDeck.some((card) => !card) || restoredDiscard.some((card) => !card)) {
+      return false;
+    }
+
+    deck = restoredDeck;
+    discardPile = restoredDiscard;
+    discardVersion++;
+    currentIndex = parsed.currentIndex;
+    isFaceUp = Boolean(parsed.isFaceUp);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // Preload and decode a single card image with bounded LRU eviction
@@ -69,7 +129,7 @@ function preloadImage(src) {
   img.src = src;
   imageCache.set(src, img);
 
-  // Force browser to decode PNG off the main thread so swapping is instantaneous
+  // Force browser to decode PNG/WebP off the main thread so swapping is instantaneous
   if (img.decode) {
     img.decode().catch(() => {});
   }
@@ -100,6 +160,7 @@ function buildNewDeck() {
   currentIndex = 0;
   isFaceUp = false;
 
+  saveState();
   updateUI();
 }
 
@@ -125,6 +186,7 @@ function updateUI() {
 function advanceCard() {
   if (!isFaceUp) {
     isFaceUp = true;
+    saveState();
     updateUI();
     return;
   }
@@ -142,6 +204,7 @@ function advanceCard() {
   }
 
   isFaceUp = true;
+  saveState();
   updateUI();
 }
 
@@ -198,12 +261,34 @@ function cancelActivePress() {
   clearPressTimers();
 }
 
+async function requestWakeLock() {
+  if (!("wakeLock" in navigator) || document.visibilityState !== "visible" || wakeLock) {
+    return;
+  }
+
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release", () => {
+      wakeLock = null;
+    });
+  } catch {
+    // Ignore unsupported or battery-saver rejections
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    void requestWakeLock();
+  }
+});
+
 // Pointer events handle both touch (Android) and mouse clicks cleanly
 cardContainer.addEventListener("pointerdown", (e) => {
   if (isModalOpen() || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) {
     return;
   }
 
+  void requestWakeLock();
   clearPressTimers();
   activePointerId = e.pointerId;
   pressStartX = e.clientX;
@@ -272,28 +357,68 @@ closeModalBtn.addEventListener("click", () => {
   discardModal.classList.add("hidden");
 });
 
+function updateOfflineStatus({ cached, total, done, stopped }) {
+  offlineCacheDone = Boolean(done);
+  offlineStatusBtn.hidden = false;
+  offlineStatusBtn.classList.remove("is-ready", "is-warning");
+
+  if (offlineCacheDone) {
+    offlineStatusBtn.textContent = "Offline Ready";
+    offlineStatusBtn.classList.add("is-ready");
+  } else if (stopped) {
+    offlineStatusBtn.textContent = `Offline ${cached}/${total}`;
+    offlineStatusBtn.classList.add("is-warning");
+  } else {
+    offlineStatusBtn.textContent = `Caching ${cached}/${total}`;
+  }
+}
+
 function registerOfflineSupport() {
   if (!("serviceWorker" in navigator) || !window.isSecureContext || location.protocol === "file:") {
     return;
   }
 
-  const triggerCardPrecache = () => {
+  const postToWorker = (type) => {
     navigator.serviceWorker.ready
       .then((registration) => {
-        registration.active?.postMessage({ type: "PRECACHE_CARDS" });
+        registration.active?.postMessage({ type });
       })
       .catch(() => {});
   };
 
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (event.data?.type === "CACHE_PROGRESS") {
+      updateOfflineStatus(event.data);
+    }
+  });
+
+  offlineStatusBtn.addEventListener("click", () => {
+    if (!offlineCacheDone) {
+      postToWorker("PRECACHE_CARDS");
+    }
+  });
+
   navigator.serviceWorker
     .register("./sw.js")
-    .then(triggerCardPrecache)
+    .then(() => {
+      postToWorker("CHECK_CACHE_STATUS");
+      postToWorker("PRECACHE_CARDS");
+    })
     .catch(() => {});
 
-  window.addEventListener("online", triggerCardPrecache);
+  window.addEventListener("online", () => {
+    if (!offlineCacheDone) {
+      postToWorker("PRECACHE_CARDS");
+    }
+  });
 }
 
 // Initialize on page load
 cardBackImage.src = CARD_BACK_SRC;
-buildNewDeck();
+if (!loadState()) {
+  buildNewDeck();
+} else {
+  updateUI();
+}
 registerOfflineSupport();
+void requestWakeLock();
