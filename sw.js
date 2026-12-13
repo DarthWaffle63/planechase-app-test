@@ -1,15 +1,15 @@
-importScripts("./cards.js?v=7");
+importScripts("./cards.js?v=8");
 
-const CORE_CACHE = "planechase-core-v7";
+const CORE_CACHE = "planechase-core-v8";
 const CARDS_CACHE = "planechase-cards-v2";
 const PRECACHE_CONCURRENCY = 4;
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=7",
-  "./app.js?v=7",
-  "./cards.js?v=7",
+  "./style.css?v=8",
+  "./app.js?v=8",
+  "./cards.js?v=8",
   "./manifest.json?v=4",
   "./OPCA_Cards/card_back.png",
 ];

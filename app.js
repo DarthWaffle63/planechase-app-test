@@ -3,6 +3,9 @@ const STORAGE_KEY = "planechase-deck-state-v1";
 const LONG_PRESS_DURATION = 3000; // 3 seconds in milliseconds
 const HOLD_INDICATOR_DELAY = 400;
 const MOVE_CANCEL_THRESHOLD = 12; // px movement allowed before canceling a tap/hold
+const DOUBLE_TAP_DELAY = 250; // ms window for double-tap zoom
+const DOUBLE_TAP_DISTANCE = 36; // px distance allowed between double-tap taps
+const CARD_ASPECT_RATIO = 1490 / 1040; // Landscape-rotated Planechase card ratio
 const PRELOAD_AHEAD = 4;
 const MAX_IMAGE_CACHE = 8;
 
@@ -15,6 +18,7 @@ let discardPile = [];
 let currentIndex = 0;
 let isFaceUp = false;
 let hasActiveGame = false;
+let isZoomed = false;
 
 // Tracks discard pile mutations so the modal only rebuilds when needed
 let discardVersion = 0;
@@ -24,13 +28,17 @@ let renderedDiscardVersion = -1;
 const imageCache = new Map();
 const cardBackImage = new Image();
 
-// Pointer / long-press state tracking
+// Pointer / tap / long-press state tracking
 let pressTimer = null;
 let indicatorTimer = null;
+let tapTimer = null;
 let activePointerId = null;
 let pressStartX = 0;
 let pressStartY = 0;
 let longPressTriggered = false;
+let lastTapX = 0;
+let lastTapY = 0;
+let isSecondTap = false;
 
 // Screen Wake Lock handle
 let wakeLock = null;
@@ -40,6 +48,7 @@ let offlineCacheDone = false;
 
 // DOM Elements
 const activeCardImg = document.getElementById("active-card");
+const cardStage = document.getElementById("card-stage");
 const cardContainer = document.getElementById("card-container");
 const deckCounter = document.getElementById("deck-counter");
 const offlineStatusBtn = document.getElementById("offline-status");
@@ -154,6 +163,35 @@ function preloadUpcoming(count = PRELOAD_AHEAD) {
   }
 }
 
+function applyZoomTransform() {
+  if (!isZoomed) {
+    cardStage.style.transform = "";
+    return;
+  }
+
+  const vw = cardContainer.clientWidth || window.innerWidth;
+  const vh = cardContainer.clientHeight || window.innerHeight;
+  const cardH = Math.min(vh, vw / CARD_ASPECT_RATIO);
+  const cardW = cardH * CARD_ASPECT_RATIO;
+
+  // Rules text box spans ~84% of card width and ~30% of card height, centered ~28% below card center
+  const scale = Math.min((vw * 0.94) / (cardW * 0.84), (vh * 0.84) / (cardH * 0.3), 2.4);
+  const offsetY = -0.28 * cardH * scale + 10;
+  cardStage.style.transform = `translateY(${offsetY.toFixed(1)}px) scale(${scale.toFixed(3)})`;
+}
+
+function setZoomed(zoomed) {
+  isZoomed = Boolean(zoomed) && isFaceUp;
+  applyZoomTransform();
+}
+
+function toggleZoom() {
+  if (!isFaceUp) {
+    return;
+  }
+  setZoomed(!isZoomed);
+}
+
 // Build a 40-card deck: 36 Planes + 4 Phenomena
 function buildNewDeck({ persist = true } = {}) {
   const selectedPlanes = shuffle(PLANES).slice(0, 36);
@@ -164,6 +202,7 @@ function buildNewDeck({ persist = true } = {}) {
   discardVersion++;
   currentIndex = 0;
   isFaceUp = false;
+  setZoomed(false);
 
   if (persist) {
     hasActiveGame = true;
@@ -185,7 +224,9 @@ function updateMenuUI() {
 }
 
 function openMainMenu() {
+  clearPendingTap();
   cancelActivePress();
+  setZoomed(false);
   updateMenuUI();
   mainMenu.classList.remove("hidden");
 }
@@ -213,6 +254,8 @@ function updateUI() {
 }
 
 function advanceCard() {
+  setZoomed(false);
+
   if (!isFaceUp) {
     isFaceUp = true;
     saveState();
@@ -237,11 +280,34 @@ function advanceCard() {
   updateUI();
 }
 
+function previousCard() {
+  if (!isFaceUp) {
+    return;
+  }
+
+  setZoomed(false);
+
+  if (currentIndex > 0) {
+    currentIndex--;
+    discardPile.pop();
+    discardVersion++;
+    isFaceUp = true;
+  } else {
+    isFaceUp = false;
+  }
+
+  saveState();
+  updateUI();
+}
+
 function isOverlayOpen() {
   return !discardModal.classList.contains("hidden") || !mainMenu.classList.contains("hidden");
 }
 
 function openDiscardModal() {
+  clearPendingTap();
+  setZoomed(false);
+
   if (renderedDiscardVersion !== discardVersion) {
     discardTitle.textContent = `Discard Pile (${discardPile.length})`;
 
@@ -277,6 +343,12 @@ function openDiscardModal() {
   discardModal.classList.remove("hidden");
 }
 
+function clearPendingTap() {
+  clearTimeout(tapTimer);
+  tapTimer = null;
+  isSecondTap = false;
+}
+
 function clearPressTimers() {
   clearTimeout(pressTimer);
   clearTimeout(indicatorTimer);
@@ -288,6 +360,15 @@ function clearPressTimers() {
 function cancelActivePress() {
   activePointerId = null;
   clearPressTimers();
+}
+
+function handleSingleTap(tapX) {
+  const isLeftSide = tapX < cardContainer.clientWidth / 2;
+  if (isLeftSide) {
+    previousCard();
+  } else {
+    advanceCard();
+  }
 }
 
 async function requestWakeLock() {
@@ -311,6 +392,12 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+window.addEventListener("resize", () => {
+  if (isZoomed) {
+    applyZoomTransform();
+  }
+});
+
 // Pointer events handle both touch (Android) and mouse clicks cleanly
 cardContainer.addEventListener("pointerdown", (e) => {
   if (isOverlayOpen() || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) {
@@ -319,6 +406,15 @@ cardContainer.addEventListener("pointerdown", (e) => {
 
   void requestWakeLock();
   clearPressTimers();
+
+  if (tapTimer && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) <= DOUBLE_TAP_DISTANCE) {
+    clearTimeout(tapTimer);
+    tapTimer = null;
+    isSecondTap = true;
+  } else {
+    isSecondTap = false;
+  }
+
   activePointerId = e.pointerId;
   pressStartX = e.clientX;
   pressStartY = e.clientY;
@@ -341,6 +437,7 @@ cardContainer.addEventListener("pointermove", (e) => {
   }
 
   if (Math.hypot(e.clientX - pressStartX, e.clientY - pressStartY) > MOVE_CANCEL_THRESHOLD) {
+    clearPendingTap();
     cancelActivePress();
   }
 });
@@ -352,19 +449,35 @@ cardContainer.addEventListener("pointerup", (e) => {
 
   cancelActivePress();
 
-  if (!longPressTriggered) {
-    advanceCard();
+  if (longPressTriggered) {
+    clearPendingTap();
+    return;
   }
+
+  if (isSecondTap) {
+    clearPendingTap();
+    toggleZoom();
+    return;
+  }
+
+  lastTapX = e.clientX;
+  lastTapY = e.clientY;
+  tapTimer = setTimeout(() => {
+    tapTimer = null;
+    handleSingleTap(lastTapX);
+  }, DOUBLE_TAP_DELAY);
 });
 
 cardContainer.addEventListener("pointercancel", (e) => {
   if (e.pointerId === activePointerId) {
+    clearPendingTap();
     cancelActivePress();
   }
 });
 
 cardContainer.addEventListener("pointerleave", (e) => {
   if (e.pointerId === activePointerId) {
+    clearPendingTap();
     cancelActivePress();
   }
 });
