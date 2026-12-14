@@ -220,8 +220,8 @@ html, body {
 }
 
 .dice-face svg {
-  width: 60px;
-  height: 60px;
+  width: 70%;
+  height: 70%;
 }
 
 .dice-face-planeswalk {
@@ -232,14 +232,6 @@ html, body {
 .dice-face-chaos {
   color: #ff8a65;
   border-color: rgba(255, 138, 101, 0.65);
-}
-
-.dice-face-blank::after {
-  content: "";
-  width: 58px;
-  height: 58px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .dice-face-front  { transform: rotateY(0deg) translateZ(48px); }
