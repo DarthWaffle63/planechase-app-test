@@ -1,6 +1,6 @@
 {
-  "name": "Planechase Deck",
-  "short_name": "Planechase",
+  "name": "TEST",
+  "short_name": "TEST",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "landscape",
