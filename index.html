@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#121212" />
   <title>Planechase Deck</title>
   <link rel="manifest" href="manifest.json?v=4" />
-  <link rel="stylesheet" href="style.css?v=11" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body>
   <!-- Subtle floating HUD overlay -->
@@ -30,6 +30,7 @@
       <img id="active-card" src="OPCA_Cards/card_back.png?v=11" alt="Planechase Card" />
     </div>
     <div id="hold-indicator" class="hold-indicator hidden">Opening Discard...</div>
+    <div id="toast-indicator" class="hold-indicator hidden">Deck Reshuffled</div>
   </main>
 
   <!-- Main Menu Screen -->
@@ -56,7 +57,7 @@
   </div>
 
   <!-- Load card manifest first, then app logic -->
-  <script src="cards.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="cards.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

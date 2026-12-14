@@ -8,6 +8,7 @@ const DOUBLE_TAP_DISTANCE = 36; // px distance allowed between double-tap taps
 const CARD_ASPECT_RATIO = 1490 / 1040; // Landscape-rotated Planechase card ratio
 const PRELOAD_AHEAD = 4;
 const MAX_IMAGE_CACHE = 8;
+const TOAST_DURATION = 1800;
 
 const PLANES = ALL_CARDS.filter((card) => card.type === "Plane");
 const PHENOMENA = ALL_CARDS.filter((card) => card.type === "Phenomenon");
@@ -31,6 +32,7 @@ const cardBackImage = new Image();
 // Pointer / tap / long-press state tracking
 let pressTimer = null;
 let indicatorTimer = null;
+let toastTimer = null;
 let tapTimer = null;
 let activePointerId = null;
 let pressStartX = 0;
@@ -54,6 +56,7 @@ const deckCounter = document.getElementById("deck-counter");
 const offlineStatusBtn = document.getElementById("offline-status");
 const menuBtn = document.getElementById("menu-btn");
 const holdIndicator = document.getElementById("hold-indicator");
+const toastIndicator = document.getElementById("toast-indicator");
 const mainMenu = document.getElementById("main-menu");
 const continueBtn = document.getElementById("continue-btn");
 const menuNewDeckBtn = document.getElementById("menu-new-deck-btn");
@@ -202,6 +205,7 @@ function buildNewDeck({ persist = true } = {}) {
   discardVersion++;
   currentIndex = 0;
   isFaceUp = false;
+  hideToast();
   setZoomed(false);
 
   if (persist) {
@@ -226,6 +230,7 @@ function updateMenuUI() {
 function openMainMenu() {
   clearPendingTap();
   cancelActivePress();
+  hideToast();
   setZoomed(false);
   updateMenuUI();
   mainMenu.classList.remove("hidden");
@@ -255,6 +260,7 @@ function updateUI() {
 
 function advanceCard() {
   setZoomed(false);
+  hideToast();
 
   if (!isFaceUp) {
     isFaceUp = true;
@@ -263,19 +269,27 @@ function advanceCard() {
     return;
   }
 
-  discardPile.push(deck[currentIndex]);
+  const lastCard = deck[currentIndex];
+  discardPile.push(lastCard);
   discardVersion++;
   currentIndex++;
 
-  // If all 40 cards have been used, reshuffle the discard pile into a new deck
+  // If all 40 cards have been used, reshuffle and reuse the same deck face-down
   if (currentIndex >= deck.length) {
     deck = shuffle(discardPile);
+    if (deck.length > 1 && deck[0].id === lastCard.id) {
+      const swapIdx = 1 + Math.floor(Math.random() * (deck.length - 1));
+      [deck[0], deck[swapIdx]] = [deck[swapIdx], deck[0]];
+    }
     discardPile = [];
     discardVersion++;
     currentIndex = 0;
+    isFaceUp = false;
+    showToast("Deck Reshuffled");
+  } else {
+    isFaceUp = true;
   }
 
-  isFaceUp = true;
   saveState();
   updateUI();
 }
@@ -306,6 +320,7 @@ function isOverlayOpen() {
 
 function openDiscardModal() {
   clearPendingTap();
+  hideToast();
   setZoomed(false);
 
   if (renderedDiscardVersion !== discardVersion) {
@@ -341,6 +356,22 @@ function openDiscardModal() {
   }
 
   discardModal.classList.remove("hidden");
+}
+
+function hideToast() {
+  clearTimeout(toastTimer);
+  toastTimer = null;
+  toastIndicator.classList.add("hidden");
+}
+
+function showToast(message) {
+  hideToast();
+  toastIndicator.textContent = message;
+  toastIndicator.classList.remove("hidden");
+  toastTimer = setTimeout(() => {
+    toastTimer = null;
+    toastIndicator.classList.add("hidden");
+  }, TOAST_DURATION);
 }
 
 function clearPendingTap() {
