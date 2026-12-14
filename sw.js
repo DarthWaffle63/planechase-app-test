@@ -1,7 +1,7 @@
 importScripts("./cards.js?v=8");
 
-const CORE_CACHE = "planechase-core-v9";
-const CARDS_CACHE = "planechase-cards-v2";
+const CORE_CACHE = "planechase-core-v10";
+const CARDS_CACHE = "planechase-cards-v3";
 const PRECACHE_CONCURRENCY = 4;
 
 const CORE_ASSETS = [
