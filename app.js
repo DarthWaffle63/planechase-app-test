@@ -1,4 +1,4 @@
-const CARD_BACK_SRC = "OPCA_Cards/card_back.png";
+const CARD_BACK_SRC = "OPCA_Cards/card_back.png?v=11";
 const STORAGE_KEY = "planechase-deck-state-v1";
 const LONG_PRESS_DURATION = 3000; // 3 seconds in milliseconds
 const HOLD_INDICATOR_DELAY = 400;

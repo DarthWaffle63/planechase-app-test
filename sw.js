@@ -1,17 +1,17 @@
-importScripts("./cards.js?v=8");
+importScripts("./cards.js?v=11");
 
-const CORE_CACHE = "planechase-core-v10";
+const CORE_CACHE = "planechase-core-v11";
 const CARDS_CACHE = "planechase-cards-v3";
 const PRECACHE_CONCURRENCY = 4;
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=8",
-  "./app.js?v=8",
-  "./cards.js?v=8",
+  "./style.css?v=11",
+  "./app.js?v=11",
+  "./cards.js?v=11",
   "./manifest.json?v=4",
-  "./OPCA_Cards/card_back.png",
+  "./OPCA_Cards/card_back.png?v=11",
 ];
 
 let precachePromise = null;
@@ -169,7 +169,9 @@ async function matchOrFetch(request, fallbackUrl = null, ignoreSearch = false) {
 }
 
 async function fetchCardImage(request) {
-  const cached = await caches.match(request);
+  const cached =
+    (await caches.match(request)) ||
+    (await caches.match(request, { ignoreSearch: true }));
   if (cached) {
     return cached;
   }

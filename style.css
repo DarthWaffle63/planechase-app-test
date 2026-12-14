@@ -160,7 +160,7 @@ html, body {
   content: "";
   position: absolute;
   inset: 0;
-  background: url("OPCA_Cards/card_back.png") center / cover no-repeat;
+  background: url("OPCA_Cards/card_back.png?v=11") center / cover no-repeat;
   filter: blur(18px) brightness(0.28);
   transform: scale(1.1);
 }
