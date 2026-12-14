@@ -6,12 +6,16 @@
   <meta name="theme-color" content="#121212" />
   <title>Planechase Deck</title>
   <link rel="manifest" href="manifest.json?v=4" />
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="style.css?v=16" />
 </head>
 <body>
   <!-- Subtle floating HUD overlay -->
   <header class="top-hud">
-    <span id="deck-counter" class="hud-pill">40 / 40</span>
+    <div class="hud-left">
+      <span id="deck-counter" class="hud-pill">40 / 40</span>
+      <button id="chaotic-aether-badge" class="hud-btn hud-badge-chaos" type="button" hidden title="Blanks count as Chaos until planeswalking away from a Plane. Tap to clear.">Chaotic Aether</button>
+      <button id="turn-direction-badge" class="hud-btn hud-badge-turn" type="button" hidden title="Current turn order. Tap to toggle.">↺ CCW</button>
+    </div>
     <div class="hud-actions">
       <button id="offline-status" class="hud-btn hud-offline" type="button" hidden>Caching…</button>
       <button id="menu-btn" class="hud-btn hud-icon-btn" type="button" aria-label="Menu">
@@ -28,13 +32,29 @@
   <main id="card-container" class="play-area">
     <div id="card-stage" class="card-stage">
       <img id="active-card" src="OPCA_Cards/card_back.png?v=11" alt="Planechase Card" />
+      <div id="dual-card-stage" class="dual-card-stage hidden" aria-label="Spatially Merged Planes">
+        <div class="dual-card-slot" data-slot="0">
+          <div class="card-rot-frame">
+            <img id="dual-card-0" alt="Merged Plane 1" />
+          </div>
+        </div>
+        <div class="dual-card-slot" data-slot="1">
+          <div class="card-rot-frame">
+            <img id="dual-card-1" alt="Merged Plane 2" />
+          </div>
+        </div>
+      </div>
     </div>
     <div id="hold-indicator" class="hold-indicator hidden">Opening Discard...</div>
     <div id="toast-indicator" class="hold-indicator hidden">Deck Reshuffled</div>
   </main>
 
-  <!-- Floating Planar Die Roll Button -->
+  <!-- Contextual Card Controls (counters, coin flip, chaos/phenomenon actions, dual-plane view) -->
+  <div id="card-action-bar" class="card-action-bar hidden" aria-live="polite"></div>
+
+  <!-- Floating Planar Die Roll Controls -->
   <div class="dice-controls">
+    <button id="roll-cost-btn" class="hud-btn roll-cost-pill" type="button" title="Next planar die roll cost. Tap to reset for next turn.">Roll: Free</button>
     <button id="roll-die-btn" class="dice-fab" type="button" aria-label="Roll Planar Die">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M12 2.5 20.5 7.4v9.2L12 21.5 3.5 16.6V7.4L12 2.5Z" />
@@ -72,6 +92,14 @@
       </div>
     </div>
     <div id="dice-result" class="dice-result">Rolling…</div>
+    <div id="dice-subnote" class="dice-subnote hidden"></div>
+    <div id="dice-actions" class="dice-actions hidden"></div>
+  </div>
+
+  <!-- Coin Flip Overlay (Mirrored Depths) -->
+  <div id="coin-overlay" class="coin-overlay hidden" aria-live="polite">
+    <div id="coin-disc" class="coin-disc">?</div>
+    <div id="coin-result" class="dice-result">Flipping…</div>
   </div>
 
   <!-- Main Menu Screen -->
@@ -85,7 +113,7 @@
         <button id="menu-offline-status" class="menu-btn hud-offline" type="button" hidden>Caching…</button>
       </div>
     </div>
-    <span id="menu-version" class="menu-version">v1.0.0</span>
+    <span id="menu-version" class="menu-version">v1.1.0</span>
   </section>
 
   <!-- Discard Pile Modal -->
@@ -97,8 +125,43 @@
     <div id="discard-grid" class="discard-grid"></div>
   </div>
 
+  <!-- Interactive Card Trigger Modal (Interplanar Tunnel, Pools of Becoming, Stairs to Infinity) -->
+  <div id="action-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="action-modal-title">
+    <div class="modal-header">
+      <div class="modal-header-text">
+        <h2 id="action-modal-title">Card Action</h2>
+        <p id="action-modal-subtitle" class="modal-subtitle"></p>
+      </div>
+      <button id="action-modal-close-btn" class="btn-close" type="button">Cancel</button>
+    </div>
+    <div id="action-modal-body" class="action-modal-body"></div>
+    <div id="action-modal-footer" class="action-modal-footer hidden"></div>
+  </div>
+
+  <!-- Card Inspection Lightbox (tap any card in action modal to zoom-read) -->
+  <div id="inspect-modal" class="inspect-modal hidden" role="dialog" aria-modal="true" aria-label="Inspect Card">
+    <div class="inspect-frame">
+      <div class="card-rot-frame">
+        <img id="inspect-card-img" alt="Inspected Card" />
+      </div>
+    </div>
+    <button id="inspect-close-btn" class="btn-close inspect-close-btn" type="button">Close Preview</button>
+  </div>
+
+  <!-- Planeswalk-Away Trigger Confirmation Modal -->
+  <div id="leave-modal" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="leave-modal-title">
+    <div class="confirm-panel">
+      <h2 id="leave-modal-title" class="confirm-title">Planeswalk-Away Trigger</h2>
+      <div id="leave-modal-list" class="confirm-list"></div>
+      <div class="confirm-actions">
+        <button id="leave-cancel-btn" class="menu-btn" type="button">Stay</button>
+        <button id="leave-confirm-btn" class="menu-btn menu-btn-primary" type="button">Planeswalk Away</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Load card manifest first, then app logic -->
-  <script src="cards.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+  <script src="cards.js?v=16"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>

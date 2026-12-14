@@ -21,7 +21,17 @@ const ALL_CARDS = [
     "id": "13",
     "name": "Aretopolis",
     "type": "Plane",
-    "img": "OPCA_Cards/13_Aretopolis.webp"
+    "img": "OPCA_Cards/13_Aretopolis.webp",
+    "mechanics": {
+      "counter": {
+        "label": "Scroll",
+        "initial": 1,
+        "planeswalkAt": 10,
+        "summary": "Gain {N} life"
+      },
+      "onChaos": "incrementCounter",
+      "chaosSummary": "+1 Scroll, draw {N}"
+    }
   },
   {
     "id": "14",
@@ -51,7 +61,10 @@ const ALL_CARDS = [
     "id": "01",
     "name": "Chaotic Aether",
     "type": "Phenomenon",
-    "img": "OPCA_Cards/01_Chaotic Aether.webp"
+    "img": "OPCA_Cards/01_Chaotic Aether.webp",
+    "mechanics": {
+      "onEncounter": "chaoticAether"
+    }
   },
   {
     "id": "18",
@@ -153,7 +166,11 @@ const ALL_CARDS = [
     "id": "02",
     "name": "Interplanar Tunnel",
     "type": "Phenomenon",
-    "img": "OPCA_Cards/02_Interplanar Tunnel.webp"
+    "img": "OPCA_Cards/02_Interplanar Tunnel.webp",
+    "mechanics": {
+      "onEncounter": "interplanarTunnel",
+      "actionLabel": "Reveal 5 Planes"
+    }
   },
   {
     "id": "39",
@@ -189,7 +206,14 @@ const ALL_CARDS = [
     "id": "44",
     "name": "Kilnspire District",
     "type": "Plane",
-    "img": "OPCA_Cards/44_Kilnspire District.webp"
+    "img": "OPCA_Cards/44_Kilnspire District.webp",
+    "mechanics": {
+      "counter": {
+        "label": "Charge",
+        "initial": 1,
+        "summary": "Add {N}R"
+      }
+    }
   },
   {
     "id": "45",
@@ -225,7 +249,10 @@ const ALL_CARDS = [
     "id": "51",
     "name": "Mirrored Depths",
     "type": "Plane",
-    "img": "OPCA_Cards/51_Mirrored Depths.webp"
+    "img": "OPCA_Cards/51_Mirrored Depths.webp",
+    "mechanics": {
+      "utility": "coinFlip"
+    }
   },
   {
     "id": "03",
@@ -237,7 +264,15 @@ const ALL_CARDS = [
     "id": "52",
     "name": "Mount Keralia",
     "type": "Plane",
-    "img": "OPCA_Cards/52_Mount Keralia.webp"
+    "img": "OPCA_Cards/52_Mount Keralia.webp",
+    "mechanics": {
+      "counter": {
+        "label": "Pressure",
+        "initial": 0
+      },
+      "onLeave": "Mount Keralia deals {N} damage to each creature and each planeswalker.",
+      "onLeaveRequiresCounter": true
+    }
   },
   {
     "id": "53",
@@ -255,7 +290,14 @@ const ALL_CARDS = [
     "id": "54",
     "name": "Naar Isle",
     "type": "Plane",
-    "img": "OPCA_Cards/54_Naar Isle.webp"
+    "img": "OPCA_Cards/54_Naar Isle.webp",
+    "mechanics": {
+      "counter": {
+        "label": "Flame",
+        "initial": 0,
+        "summary": "{N} dmg on upkeep"
+      }
+    }
   },
   {
     "id": "55",
@@ -273,7 +315,10 @@ const ALL_CARDS = [
     "id": "57",
     "name": "Norn's Dominion",
     "type": "Plane",
-    "img": "OPCA_Cards/57_Norns Dominion.webp"
+    "img": "OPCA_Cards/57_Norns Dominion.webp",
+    "mechanics": {
+      "onLeave": "Destroy each nonland permanent without a fate counter on it, then remove all fate counters from all permanents."
+    }
   },
   {
     "id": "58",
@@ -315,7 +360,11 @@ const ALL_CARDS = [
     "id": "63",
     "name": "Pools of Becoming",
     "type": "Plane",
-    "img": "OPCA_Cards/63_Pools of Becoming.webp"
+    "img": "OPCA_Cards/63_Pools of Becoming.webp",
+    "mechanics": {
+      "onChaos": "poolsOfBecoming",
+      "actionLabel": "Chaos: Reveal Top 3"
+    }
   },
   {
     "id": "64",
@@ -345,7 +394,10 @@ const ALL_CARDS = [
     "id": "67",
     "name": "Sanctum of Serra",
     "type": "Plane",
-    "img": "OPCA_Cards/67_Sanctum of Serra.webp"
+    "img": "OPCA_Cards/67_Sanctum of Serra.webp",
+    "mechanics": {
+      "onLeave": "Destroy all nonland permanents."
+    }
   },
   {
     "id": "68",
@@ -381,13 +433,22 @@ const ALL_CARDS = [
     "id": "07",
     "name": "Spatial Merging",
     "type": "Phenomenon",
-    "img": "OPCA_Cards/07_Spatial Merging.webp"
+    "img": "OPCA_Cards/07_Spatial Merging.webp",
+    "mechanics": {
+      "onEncounter": "spatialMerging",
+      "actionLabel": "Merge 2 Planes"
+    }
   },
   {
     "id": "73",
     "name": "Stairs to Infinity",
     "type": "Plane",
-    "img": "OPCA_Cards/73_Stairs to Infinity.webp"
+    "img": "OPCA_Cards/73_Stairs to Infinity.webp",
+    "mechanics": {
+      "onChaos": "stairsToInfinity",
+      "actionLabel": "Chaos: Peek Top Card",
+      "dieRollNote": "Stairs to Infinity: Draw a card"
+    }
   },
   {
     "id": "74",
@@ -477,7 +538,10 @@ const ALL_CARDS = [
     "id": "08",
     "name": "Time Distortion",
     "type": "Phenomenon",
-    "img": "OPCA_Cards/08_Time Distortion.webp"
+    "img": "OPCA_Cards/08_Time Distortion.webp",
+    "mechanics": {
+      "onEncounter": "timeDistortion"
+    }
   },
   {
     "id": "80",
