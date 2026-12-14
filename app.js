@@ -9,6 +9,18 @@ const CARD_ASPECT_RATIO = 1490 / 1040; // Landscape-rotated Planechase card rati
 const PRELOAD_AHEAD = 4;
 const MAX_IMAGE_CACHE = 8;
 const TOAST_DURATION = 1800;
+const DIE_ROLL_DURATION = 900;
+const DIE_HIDE_DELAY_BLANK = 2400;
+const DIE_HIDE_DELAY_SPECIAL = 3400;
+
+const DIE_FACES = [
+  { id: "planeswalk", label: "Planeswalk!", x: 0, y: 0, tone: "planeswalk" },
+  { id: "chaos", label: "Chaos!", x: 0, y: 180, tone: "chaos" },
+  { id: "blank", label: "Blank", x: 0, y: -90, tone: "blank" },
+  { id: "blank", label: "Blank", x: 0, y: 90, tone: "blank" },
+  { id: "blank", label: "Blank", x: -90, y: 0, tone: "blank" },
+  { id: "blank", label: "Blank", x: 90, y: 0, tone: "blank" },
+];
 
 const PLANES = ALL_CARDS.filter((card) => card.type === "Plane");
 const PHENOMENA = ALL_CARDS.filter((card) => card.type === "Phenomenon");
@@ -45,6 +57,12 @@ let isSecondTap = false;
 // Screen Wake Lock handle
 let wakeLock = null;
 
+// Planar Die 3D rotation & timer state
+let dieRotX = 0;
+let dieRotY = 0;
+let dieResultTimer = null;
+let dieHideTimer = null;
+
 // Track whether offline precaching is complete
 let offlineCacheDone = false;
 
@@ -57,6 +75,10 @@ const offlineStatusBtn = document.getElementById("offline-status");
 const menuBtn = document.getElementById("menu-btn");
 const holdIndicator = document.getElementById("hold-indicator");
 const toastIndicator = document.getElementById("toast-indicator");
+const rollDieBtn = document.getElementById("roll-die-btn");
+const diceOverlay = document.getElementById("dice-overlay");
+const diceCube = document.getElementById("dice-cube");
+const diceResult = document.getElementById("dice-result");
 const mainMenu = document.getElementById("main-menu");
 const continueBtn = document.getElementById("continue-btn");
 const menuNewDeckBtn = document.getElementById("menu-new-deck-btn");
@@ -206,6 +228,7 @@ function buildNewDeck({ persist = true } = {}) {
   currentIndex = 0;
   isFaceUp = false;
   hideToast();
+  hideDieOverlay();
   setZoomed(false);
 
   if (persist) {
@@ -231,6 +254,7 @@ function openMainMenu() {
   clearPendingTap();
   cancelActivePress();
   hideToast();
+  hideDieOverlay();
   setZoomed(false);
   updateMenuUI();
   mainMenu.classList.remove("hidden");
@@ -261,6 +285,7 @@ function updateUI() {
 function advanceCard() {
   setZoomed(false);
   hideToast();
+  hideDieOverlay();
 
   if (!isFaceUp) {
     isFaceUp = true;
@@ -300,6 +325,7 @@ function previousCard() {
   }
 
   setZoomed(false);
+  hideDieOverlay();
 
   if (currentIndex > 0) {
     currentIndex--;
@@ -321,6 +347,7 @@ function isOverlayOpen() {
 function openDiscardModal() {
   clearPendingTap();
   hideToast();
+  hideDieOverlay();
   setZoomed(false);
 
   if (renderedDiscardVersion !== discardVersion) {
@@ -372,6 +399,70 @@ function showToast(message) {
     toastTimer = null;
     toastIndicator.classList.add("hidden");
   }, TOAST_DURATION);
+}
+
+function hideDieOverlay() {
+  clearTimeout(dieResultTimer);
+  clearTimeout(dieHideTimer);
+  dieResultTimer = null;
+  dieHideTimer = null;
+  diceOverlay.classList.add("hidden");
+}
+
+function getRandomFaceIndex() {
+  if (window.crypto && window.crypto.getRandomValues) {
+    const arr = new Uint32Array(1);
+    window.crypto.getRandomValues(arr);
+    return Math.floor((arr[0] / 4294967296) * DIE_FACES.length);
+  }
+  return Math.floor(Math.random() * DIE_FACES.length);
+}
+
+function rollPlanarDie() {
+  if (isOverlayOpen()) {
+    return;
+  }
+
+  void requestWakeLock();
+  hideToast();
+  clearTimeout(dieResultTimer);
+  clearTimeout(dieHideTimer);
+  dieResultTimer = null;
+  dieHideTimer = null;
+
+  const face = DIE_FACES[getRandomFaceIndex()];
+  const spinsX = 2 + Math.floor(Math.random() * 2);
+  const spinsY = 2 + Math.floor(Math.random() * 2);
+  const baseX = Math.ceil(dieRotX / 360) * 360;
+  const baseY = Math.ceil(dieRotY / 360) * 360;
+
+  dieRotX = baseX + spinsX * 360 + face.x;
+  dieRotY = baseY + spinsY * 360 + face.y;
+
+  diceResult.textContent = "Rolling…";
+  diceResult.classList.remove("is-planeswalk", "is-chaos", "is-blank");
+
+  const wasHidden = diceOverlay.classList.contains("hidden");
+  diceOverlay.classList.remove("hidden");
+  if (wasHidden) {
+    // Force layout flush so the CSS 3D transform transition runs on the first roll
+    void diceCube.offsetWidth;
+  }
+
+  diceCube.style.transform = `rotateX(${dieRotX}deg) rotateY(${dieRotY}deg)`;
+
+  dieResultTimer = setTimeout(() => {
+    dieResultTimer = null;
+    diceResult.textContent = face.label;
+    diceResult.classList.add(`is-${face.tone}`);
+
+    if (navigator.vibrate) {
+      navigator.vibrate(face.id === "blank" ? 20 : [25, 40, 40]);
+    }
+
+    const hideDelay = face.id === "blank" ? DIE_HIDE_DELAY_BLANK : DIE_HIDE_DELAY_SPECIAL;
+    dieHideTimer = setTimeout(hideDieOverlay, hideDelay);
+  }, DIE_ROLL_DURATION);
 }
 
 function clearPendingTap() {
@@ -517,6 +608,9 @@ cardContainer.addEventListener("pointerleave", (e) => {
 cardContainer.addEventListener("contextmenu", (e) => {
   e.preventDefault();
 });
+
+// Roll the 3D Planar Die
+rollDieBtn.addEventListener("click", rollPlanarDie);
 
 // Open Main Menu from HUD
 menuBtn.addEventListener("click", openMainMenu);
